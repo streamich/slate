@@ -1,5 +1,5 @@
 import isHotkey from 'is-hotkey'
-import React, { KeyboardEvent, PointerEvent, useCallback, useMemo } from 'react'
+import React, { KeyboardEvent, PointerEvent, useCallback, useMemo, useEffect, useState } from 'react'
 import {
   Descendant,
   Editor,
@@ -25,6 +25,8 @@ import {
   CustomElementWithAlign,
   CustomTextKey,
 } from './custom-types.d'
+import { setupGlobalTraceRecorder, SlateTraceRecorder } from './utils/trace-recorder'
+import { TraceRecorderUI } from './utils/TraceRecorderUI'
 
 const HOTKEYS: Record<string, CustomTextKey> = {
   'mod+b': 'bold',
@@ -49,42 +51,81 @@ const RichTextExample = () => {
     (props: RenderLeafProps) => <Leaf {...props} />,
     []
   )
-  const editor = useMemo(() => withHistory(withReact(createEditor())), [])
+  const [editor, setEditor] = useState(() => withHistory(withReact(createEditor())))
+  const [traceRecorder, setTraceRecorder] = useState<SlateTraceRecorder | null>(null)
+  const [resetCounter, setResetCounter] = useState(0)
+  const [initialContent, setInitialContent] = useState<Descendant[]>(initialValue)
+
+  // Set up trace recorder when the editor is ready
+  useEffect(() => {
+    const recorder = setupGlobalTraceRecorder(editor)
+    setTraceRecorder(recorder)
+  }, [editor])
+
+  const handleReset = useCallback(() => {
+    if (window.confirm('Reset trace? This will clear all recorded operations.')) {
+      const newEditor = withHistory(withReact(createEditor()))
+      setEditor(newEditor)
+      setInitialContent(initialValue)
+      setResetCounter(c => c + 1)
+    }
+  }, [])
+
+  const handleClearToEmpty = useCallback(() => {
+    if (window.confirm('Clear to empty document? This will reset the editor and trace.')) {
+      const emptyDoc: Descendant[] = [{ type: 'paragraph', children: [{ text: '' }] } as any]
+      const newEditor = withHistory(withReact(createEditor()))
+      setEditor(newEditor)
+      setInitialContent(emptyDoc)
+      setResetCounter(c => c + 1)
+    }
+  }, [])
 
   return (
-    <Slate editor={editor} initialValue={initialValue}>
-      <Toolbar>
-        <MarkButton format="bold" icon="format_bold" />
-        <MarkButton format="italic" icon="format_italic" />
-        <MarkButton format="underline" icon="format_underlined" />
-        <MarkButton format="code" icon="code" />
-        <BlockButton format="heading-one" icon="looks_one" />
-        <BlockButton format="heading-two" icon="looks_two" />
-        <BlockButton format="block-quote" icon="format_quote" />
-        <BlockButton format="numbered-list" icon="format_list_numbered" />
-        <BlockButton format="bulleted-list" icon="format_list_bulleted" />
-        <BlockButton format="left" icon="format_align_left" />
-        <BlockButton format="center" icon="format_align_center" />
-        <BlockButton format="right" icon="format_align_right" />
-        <BlockButton format="justify" icon="format_align_justify" />
-      </Toolbar>
-      <Editable
-        renderElement={renderElement}
-        renderLeaf={renderLeaf}
-        placeholder="Enter some rich text…"
-        spellCheck
-        autoFocus
-        onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-          for (const hotkey in HOTKEYS) {
-            if (isHotkey(hotkey, event as any)) {
-              event.preventDefault()
-              const mark = HOTKEYS[hotkey]
-              toggleMark(editor, mark)
-            }
-          }
-        }}
-      />
-    </Slate>
+    <>
+      <div key={resetCounter}>
+        <Slate editor={editor} initialValue={initialContent}>
+          <Toolbar>
+            <MarkButton format="bold" icon="format_bold" />
+            <MarkButton format="italic" icon="format_italic" />
+            <MarkButton format="underline" icon="format_underlined" />
+            <MarkButton format="code" icon="code" />
+            <BlockButton format="heading-one" icon="looks_one" />
+            <BlockButton format="heading-two" icon="looks_two" />
+            <BlockButton format="block-quote" icon="format_quote" />
+            <BlockButton format="numbered-list" icon="format_list_numbered" />
+            <BlockButton format="bulleted-list" icon="format_list_bulleted" />
+            <BlockButton format="left" icon="format_align_left" />
+            <BlockButton format="center" icon="format_align_center" />
+            <BlockButton format="right" icon="format_align_right" />
+            <BlockButton format="justify" icon="format_align_justify" />
+          </Toolbar>
+          <Editable
+            renderElement={renderElement}
+            renderLeaf={renderLeaf}
+            placeholder="Enter some rich text…"
+            spellCheck
+            autoFocus
+            onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+              for (const hotkey in HOTKEYS) {
+                if (isHotkey(hotkey, event as any)) {
+                  event.preventDefault()
+                  const mark = HOTKEYS[hotkey]
+                  toggleMark(editor, mark)
+                }
+              }
+            }}
+          />
+        </Slate>
+      </div>
+      {traceRecorder && (
+        <TraceRecorderUI
+          recorder={traceRecorder}
+          onReset={handleReset}
+          onClearToEmpty={handleClearToEmpty}
+        />
+      )}
+    </>
   )
 }
 
