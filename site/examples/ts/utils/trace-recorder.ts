@@ -63,6 +63,20 @@ export class SlateTraceRecorder {
   }
 
   /**
+   * Get the current document state.
+   */
+  public getCurrentState(): Descendant[] {
+    return clone(this.editor.children)
+  }
+
+  /**
+   * Get current state as JSON string.
+   */
+  public getCurrentStateJSON(): string {
+    return JSON.stringify(this.getCurrentState(), null, 2)
+  }
+
+  /**
    * Get the current trace data.
    */
   public getTrace(): SlateTrace {
